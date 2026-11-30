@@ -16,12 +16,13 @@ const QRCode = require('qrcode');
 const { Vault, RP_ID, derivePasswordKey } = require('./vault');
 const { DriveBackup } = require('./drive');
 
-const AUTO_LOCK_MS = 5 * 60 * 1000;
+const AUTO_LOCK_MS = Number(process.env.SECRETE_AUTOLOCK_MS) || 5 * 60 * 1000; // env override is for test/autolock.js only
+const MAX_PAUSE_MIN = 8 * 60; // a pause is never open-ended: hard cap, whatever the renderer asks
 
 const vaultPath = path.join(app.getPath('userData'), 'vault.dat');
 const vault = new Vault(vaultPath);
 
-// Optional Google Drive backup (off until the user connects it in Security).
+// Optional Google Drive backup (off until the user connects it in Settings).
 const drive = new DriveBackup({
   file: path.join(app.getPath('userData'), 'drive-backup.json'),
   vaultPath,
@@ -37,6 +38,50 @@ let lastActivity = Date.now();
 let pendingChallenge = null; // { b64u, purpose: 'register'|'assert', credId? }
 
 function touch() { lastActivity = Date.now(); }
+
+/* ---------------- pause auto-lock ---------------- */
+// Tiny settings file, separate from vault.dat (no change to the vault format).
+const settingsFile = path.join(app.getPath('userData'), 'settings.json');
+let allowPause = false; // the Settings switch; off by default
+try { allowPause = JSON.parse(fs.readFileSync(settingsFile, 'utf8')).allowPause === true; } catch { /* no file yet */ }
+
+// The pause itself lives only in memory: a lock, a quit or a restart always ends it.
+let pausedUntil = 0; // epoch ms, 0 = not paused
+let pauseTimer = null;
+
+const autolockState = () => ({ allowPause, pausedUntil, now: Date.now(), autoLockMs: AUTO_LOCK_MS });
+function sendAutolock() { if (win) win.webContents.send('autolock:state', autolockState()); }
+
+function endPause() {
+  clearTimeout(pauseTimer);
+  pausedUntil = 0;
+  touch(); // the normal idle rule restarts from this moment, not from before the pause
+  sendAutolock();
+}
+
+function startPause(minutes) {
+  if (!allowPause) throw new Error('Turn on pausing in Settings first.');
+  if (!Number.isFinite(minutes) || minutes <= 0 || minutes > MAX_PAUSE_MIN) throw new Error('Choose a shorter pause.');
+  clearTimeout(pauseTimer);
+  pausedUntil = Date.now() + minutes * 60 * 1000;
+  pauseTimer = setTimeout(endPause, minutes * 60 * 1000);
+  sendAutolock();
+}
+
+function setAllowPause(on) {
+  allowPause = on === true;
+  fs.writeFileSync(settingsFile, JSON.stringify({ allowPause }), { mode: 0o600 });
+  if (!allowPause && pausedUntil) endPause(); else sendAutolock();
+}
+
+/** Every way of locking goes through here, so the pause can never outlive an unlocked session. */
+function lockVault() {
+  vault.lock();
+  pendingChallenge = null;
+  clearTimeout(pauseTimer);
+  pausedUntil = 0;
+  if (win) win.webContents.send('vault:locked');
+}
 
 /**
  * Serve the renderer over plain HTTP on 127.0.0.1 with an ephemeral port.
@@ -111,18 +156,14 @@ function createWindow(port) {
     }) === 0;
     if (!stay) e.preventDefault(); // preventDefault here lets the window close
   });
-  win.on('closed', () => { vault.lock(); win = null; });
+  win.on('closed', () => { win = null; lockVault(); });
 }
 
 /* ---------------- auto-lock ---------------- */
 
 setInterval(() => {
-  if (vault.isUnlocked() && Date.now() - lastActivity > AUTO_LOCK_MS) {
-    vault.lock();
-    pendingChallenge = null;
-    if (win) win.webContents.send('vault:locked');
-  }
-}, 15 * 1000);
+  if (vault.isUnlocked() && !pausedUntil && Date.now() - lastActivity > AUTO_LOCK_MS) lockVault();
+}, Math.min(15 * 1000, AUTO_LOCK_MS / 4));
 
 /* ---------------- WebAuthn option builders ---------------- */
 
@@ -204,11 +245,15 @@ function registerIpc() {
 
   ipcMain.handle('vault:lock', () => {
     touch();
-    vault.lock();
-    pendingChallenge = null;
-    if (win) win.webContents.send('vault:locked');
+    lockVault();
     return { ok: true };
   });
+
+  // Pause auto-lock (the renderer only asks; limits are enforced here)
+  ipcMain.handle('autolock:state', needUnlock(() => ({ ok: true, ...autolockState() })));
+  ipcMain.handle('autolock:allow', needUnlock((e, { on }) => { setAllowPause(on); return { ok: true, ...autolockState() }; }));
+  ipcMain.handle('autolock:pause', needUnlock((e, { minutes }) => { startPause(Number(minutes)); return { ok: true, ...autolockState() }; }));
+  ipcMain.handle('autolock:end', needUnlock(() => { if (pausedUntil) endPause(); return { ok: true, ...autolockState() }; }));
 
   ipcMain.handle('vault:rotateRecovery', needUnlock(() => ({ ok: true, recoveryCodes: vault.rotateRecoveryCodes() })));
   ipcMain.handle('vault:hasTwoFA', needUnlock(() => ({ ok: true, ...vault.hasTwoFA() })));
@@ -309,7 +354,7 @@ app.whenReady().then(async () => {
 });
 
 app.on('window-all-closed', async () => {
-  vault.lock();
+  lockVault();
   // give a pending Drive upload up to 8 s to finish before quitting
   await Promise.race([drive.flush(), new Promise((r) => setTimeout(r, 8000))]);
   app.quit();

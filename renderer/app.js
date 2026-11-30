@@ -205,11 +205,17 @@ async function boot() {
     state.unlocked = false;
     state.secrets = [];
     clearTimeout(autosaveTimer);
+    renderPause({ allowPause: pause.allowPause, pausedUntil: 0 }); // a lock always ends a pause
     // an unsaved draft survives the lock; anything else is wiped from the form
     if (!state.dirty) { state.currentId = null; $('#detail-form').reset(); }
     showView('unlock');
     resetUnlockForm();
     toast(state.dirty ? 'Vault locked. Your unsaved edits are kept until you unlock.' : 'Vault locked');
+  });
+  api.onAutolockState((st) => {
+    const ended = pause.pausedUntil && !st.pausedUntil;
+    renderPause(st);
+    if (ended && state.unlocked) toast('Auto-lock is back on');
   });
   // closing the window: main shows the warning dialog when this blocks the unload
   window.addEventListener('beforeunload', (e) => { if (state.dirty) { e.preventDefault(); e.returnValue = ''; } });
@@ -362,7 +368,7 @@ function initUnlock() {
 
   $('#unlock-recovery-btn').addEventListener('click', async () => {
     const r = await api.unlockRecovery({ code: $('#unlock-recovery').value });
-    if (r.ok) { toast('Unlocked with a recovery code. Change your password in Security.'); await enterVault(); }
+    if (r.ok) { toast('Unlocked with a recovery code. Change your password in Settings.'); await enterVault(); }
     else $('#unlock-recovery-error').textContent = r.error;
   });
 }
@@ -393,6 +399,7 @@ async function enterVault() {
   resetUnlockForm();
   await refreshSecrets();
   await refreshSecurityPanel();
+  await refreshPause();
 }
 
 async function reloadList() {
@@ -612,6 +619,68 @@ function initVault() {
 
   initSecurityPanel();
   initBackupPanel();
+  initPause();
+}
+
+/* ---------------- pause auto-lock ---------------- */
+let pause = { allowPause: false, pausedUntil: 0 };
+let pauseTick = null;
+
+function formatLeft(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = String(s % 60).padStart(2, '0');
+  return (h ? `${h}:${String(m).padStart(2, '0')}` : String(m)) + `:${sec} left`;
+}
+
+function tickPause() {
+  const ms = pause.pausedUntil - Date.now();
+  if (ms <= 0) { clearInterval(pauseTick); return; } // main ends the pause and tells us
+  $('#pause-left').textContent = formatLeft(ms);
+}
+
+function renderPause(st) {
+  pause = { allowPause: !!st.allowPause, pausedUntil: st.pausedUntil || 0 };
+  const paused = pause.pausedUntil > 0;
+  $('#al-allow').checked = pause.allowPause;
+  $('#pause-box').classList.toggle('hidden', !pause.allowPause);
+  $('#pause-active').classList.toggle('hidden', !paused);
+  $('#pause-idle').classList.toggle('hidden', paused);
+  clearInterval(pauseTick);
+  if (paused) { tickPause(); pauseTick = setInterval(tickPause, 1000); }
+  else setPauseChoices(false);
+}
+
+function setPauseChoices(open) {
+  $('#pause-choices').classList.toggle('hidden', !open);
+  $('#pause-open').setAttribute('aria-expanded', String(open));
+}
+
+async function refreshPause() {
+  const r = await api.autolockState();
+  if (r.ok) renderPause(r);
+}
+
+function initPause() {
+  $('#al-allow').addEventListener('change', async (e) => {
+    const r = await api.autolockAllow({ on: e.target.checked });
+    if (r.ok) renderPause(r); else e.target.checked = pause.allowPause;
+  });
+  $('#pause-open').addEventListener('click', () => setPauseChoices($('#pause-choices').classList.contains('hidden')));
+  $('#pause-box').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('#pause-choices').classList.contains('hidden')) { setPauseChoices(false); $('#pause-open').focus(); }
+  });
+  $$('#pause-choices [data-min]').forEach((b) => b.addEventListener('click', async () => {
+    const r = await api.autolockPause({ minutes: +b.dataset.min });
+    if (!r.ok) { toast(r.error); return; }
+    renderPause(r);
+    const until = new Date(r.pausedUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    toast(`Auto-lock paused for ${b.textContent}. It comes back at ${until}.`);
+    $('#pause-end').focus();
+  }));
+  $('#pause-end').addEventListener('click', async () => {
+    const r = await api.autolockEnd();
+    if (r.ok) { renderPause(r); $('#pause-open').focus(); }
+  });
 }
 
 /* ---------------- Google Drive backup ---------------- */

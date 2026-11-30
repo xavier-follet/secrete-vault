@@ -24,6 +24,8 @@
       <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></symbol>
       <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></symbol>
       <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2.5"/><circle cx="9" cy="17" r="2.5"/></symbol>
     </defs>
   </svg>
 
@@ -178,7 +180,23 @@
         <button class="btn" id="btn-new-login"><svg class="ic"><use href="#i-plus"/></svg>Password</button>
         <button class="btn" id="btn-new-note"><svg class="ic"><use href="#i-plus"/></svg>Note</button>
       </div>
-      <button class="nav-link" id="btn-security" aria-pressed="false"><svg class="ic"><use href="#i-shield"/></svg>Security</button>
+      <!-- shown only when "Allow pausing" is on in Settings -->
+      <div class="pause hidden" id="pause-box">
+        <div id="pause-active" class="pause-active hidden">
+          <span class="pause-title"><svg class="ic"><use href="#i-clock"/></svg>Auto-lock is paused</span>
+          <span class="pause-left" id="pause-left" role="timer"></span>
+          <button class="btn tiny" id="pause-end">End pause</button>
+        </div>
+        <div id="pause-idle">
+          <button class="nav-link pause-open" id="pause-open" aria-expanded="false" aria-controls="pause-choices"><svg class="ic"><use href="#i-clock"/></svg>Pause auto-lock</button>
+          <div class="pause-choices hidden" id="pause-choices" role="group" aria-label="Pause auto-lock for">
+            <button class="btn tiny" data-min="15">15 min</button>
+            <button class="btn tiny" data-min="60">1 hour</button>
+            <button class="btn tiny" data-min="240">4 hours</button>
+          </div>
+        </div>
+      </div>
+      <button class="nav-link" id="btn-security" aria-pressed="false"><svg class="ic"><use href="#i-sliders"/></svg>Settings</button>
     </aside>
 
     <main class="detail">
@@ -239,9 +257,9 @@
         <p class="ok" id="f-ok" role="status"></p>
       </form>
 
-      <!-- Security view (replaces the old sidebar <details>) -->
+      <!-- Settings view (ids keep the old "security" name) -->
       <section class="security-panel hidden" id="security-view" aria-labelledby="security-title">
-        <h1 id="security-title" class="view-title">Security</h1>
+        <h1 id="security-title" class="view-title">Settings</h1>
 
         <div class="sec-block">
           <h2>Master password</h2>
@@ -310,6 +328,17 @@
             <button class="btn" id="sec-codes-copy"><svg class="ic"><use href="#i-copy"/></svg>Copy all</button>
             <button class="btn" id="sec-codes-download"><svg class="ic"><use href="#i-download"/></svg>Download .txt</button>
           </div>
+        </div>
+
+        <div class="sec-block" id="autolock-block">
+          <h2>Auto-lock</h2>
+          <p class="hint-block">The vault locks after 5 minutes without activity.</p>
+          <label class="switch">
+            <input type="checkbox" id="al-allow" role="switch" />
+            <span class="track" aria-hidden="true"></span>
+            <span>Let me pause auto-lock</span>
+          </label>
+          <p class="hint-block">Adds a Pause auto-lock button to the sidebar: 15 minutes, 1 hour or 4 hours, never longer. Use it only where nobody else can see or reach your screen. Locking by hand, closing the app or running out of time ends the pause.</p>
         </div>
 
         <div class="sec-block" id="backup-block">

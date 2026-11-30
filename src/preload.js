@@ -47,6 +47,13 @@ contextBridge.exposeInMainWorld('api', {
   backupNow: invoke('backup:now'),
   onBackupStatus: (cb) => ipcRenderer.on('backup:status', (_e, st) => cb(st)),
 
+  // pause auto-lock
+  autolockState: invoke('autolock:state'),
+  autolockAllow: invoke('autolock:allow'),
+  autolockPause: invoke('autolock:pause'),
+  autolockEnd: invoke('autolock:end'),
+  onAutolockState: (cb) => ipcRenderer.on('autolock:state', (_e, st) => cb(st)),
+
   // events from main (auto-lock etc.)
   onLocked: (cb) => ipcRenderer.on('vault:locked', cb),
   onUnlocked: (cb) => ipcRenderer.on('vault:unlocked', cb),

@@ -11,6 +11,7 @@ npm install
 npm start          # launch the app (dev)
 npm test           # crypto unit tests (plain Node)
 npm run test:smoke # full Electron end-to-end test (drives the real UI)
+npm run test:autolock # auto-lock and pause auto-lock (idle limit shortened to 2 s)
 npm run dist       # build Windows exe into dist/
 ```
 
@@ -18,8 +19,8 @@ npm run dist       # build Windows exe into dist/
 
 | File | What it is |
 |---|---|
-| `dist/Secrete Vault-Setup-0.1.1-x64.exe` | NSIS installer (install dir choice, desktop + start-menu shortcuts, uninstaller) |
-| `dist/Secrete Vault-0.1.1-x64-portable.exe` | single portable exe, runs from anywhere (vault still goes to `%APPDATA%\Secrete Vault\vault.dat`) |
+| `dist/Secrete Vault-Setup-0.1.2-x64.exe` | NSIS installer (install dir choice, desktop + start-menu shortcuts, uninstaller) |
+| `dist/Secrete Vault-0.1.2-x64-portable.exe` | single portable exe, runs from anywhere (vault still goes to `%APPDATA%\Secrete Vault\vault.dat`) |
 
 The app is packed into an asar archive with a custom lock icon
 (`npm run icon` regenerates `build/icon.png`). The exe is **unsigned** —
@@ -46,17 +47,23 @@ distributing widely.
   - **Note** → free text
 - A new secret is saved with **Save**; from then on every edit autosaves. A
   validation error (for example an empty title) pauses autosave and shows the
-  message. Leaving an unsaved secret (opening another, Security, the Lock
+  message. Leaving an unsaved secret (opening another, Settings, the Lock
   button, closing the window) asks first.
 - Auto-lock after 5 minutes idle keeps an unsaved draft in the form and
   restores it when you unlock. The Lock button locks instantly.
-- Delete, change master password, manage 2FA and recovery codes in
-  *Security settings*.
-- Security view (sidebar, bottom): change master password, manage the
-  authenticator and passkeys, make new recovery codes.
+- Settings (sidebar, bottom): change master password, manage the
+  authenticator and passkeys, make new recovery codes, Drive backup and
+  auto-lock.
+- **Pause auto-lock** (off by default): turn on *Let me pause auto-lock* in
+  Settings and a *Pause auto-lock* button appears in the sidebar with 15 minutes,
+  1 hour or 4 hours (never longer than 8 hours, enforced in the main process).
+  An amber band shows the time left and *End pause*. Locking by hand, closing
+  the app or running out of time ends the pause, and the 5-minute idle rule
+  restarts from that moment. The switch is kept in `settings.json` next to the
+  vault; the pause itself is never saved.
 
 ### Backup to Google Drive (optional, off by default)
-Security view, "Backup to Google Drive". After you connect it, the app uploads
+Settings, "Backup to Google Drive". After you connect it, the app uploads
 `vault.dat` (still encrypted, so Google only sees ciphertext) to your Drive about
 2 seconds after every change, on **Back up now**, and when you close the app.
 
@@ -71,7 +78,7 @@ Security view, "Backup to Google Drive". After you connect it, the app uploads
   (Windows DPAPI) in `drive-backup.json` next to the vault. They never enter
   `vault.dat` or the renderer.
 - Restore: close the app, download `secrete-vault-backup.dat` from Drive and
-  save it over `vault.dat` (path shown at the bottom of the Security view).
+  save it over `vault.dat` (path shown at the bottom of the Settings view).
   There is no in-app restore button yet.
 - The backup can be attacked offline, so the master password is the only
   protection: use a strong one.

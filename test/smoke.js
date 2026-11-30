@@ -162,6 +162,7 @@ app.whenReady().then(async () => {
       await sleep(250);
       await api.deleteSecret({ id: autoId });
       out.discarded = state.dirty === false;
+      out.settingsLabels = $('#btn-security').textContent.trim() === 'Settings' && $('#security-title').textContent === 'Settings';
       const got = await api.getSecret({ id: out.savedId });
       out.gotPassword = got.secret.password; // expect Xq7!secret-pw-9931
       const gen = await api.generatePassword({ length: 24 });
@@ -187,6 +188,7 @@ app.whenReady().then(async () => {
     check('validation error blocks autosave and keeps the warning', r2.validationBlocksAutosave === true);
     check('manual lock asks about unsaved edits', r2.lockAsked === true);
     check('discarding clears the unsaved state', r2.discarded === true);
+    check('Security is now called Settings', r2.settingsLabels === true);
     check('get returns decrypted password', r2.gotPassword === 'Xq7!secret-pw-9931', r2.gotPassword);
     check('password generator works', r2.genLen === 24);
     check('TOTP start works while unlocked', r2.totpStartOk === true);

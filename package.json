@@ -1,12 +1,13 @@
 {
   "name": "secrete-vault",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Local encrypted secret vault (Electron). Leaves your machine only if you turn on the Google Drive backup.",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
     "test": "node test/vault.test.js && node test/drive.test.js",
     "test:smoke": "electron test/smoke.js --no-sandbox",
+    "test:autolock": "electron test/autolock.js --no-sandbox",
     "icon": "node scripts/make-icon.js",
     "dist": "electron-builder --win --publish never"
   },

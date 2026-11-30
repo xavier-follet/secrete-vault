@@ -68,10 +68,16 @@ app.whenReady().then(async () => {
     await snap('07-vault-note');
     await run(`document.querySelector('#btn-new-login').click(); await sleep(200); $('#f-gen').click(); await sleep(300);`);
     await snap('08-vault-generate');
-    await run(`$('#btn-security').click(); await sleep(300); $('#sec-add-passkey').click(); await sleep(200);`);
+    await run(`window.confirm = () => true; $('#btn-security').click(); await sleep(300); $('#sec-add-passkey').click(); await sleep(200);`);
     await snap('09-security');
     await run(`$('#backup-block').scrollIntoView(); document.querySelector('.how').open = true; await sleep(200);`);
     await snap('09b-security-backup');
+    await run(`$('#al-allow').click(); await sleep(300); $('#autolock-block').scrollIntoView(); await sleep(200);`);
+    await snap('09c-settings-autolock');
+    await run(`$('#pause-open').click(); await sleep(200);`);
+    await snap('09d-pause-choices');
+    await run(`document.querySelector('#pause-choices [data-min="60"]').click(); await sleep(1200);`);
+    await snap('09e-pause-active');
 
     // narrow window
     win.setSize(860, 560);
